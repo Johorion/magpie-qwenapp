@@ -1,0 +1,9 @@
+{
+  "package": "magpie-qwenapp",
+  "name": "千问 QwenApp",
+  "providers": ["qwenapp"],
+  "summary": {
+    "en": "Import the local Qianwen client session, then chat against a live model list with signed requests and incremental streaming.",
+    "zh": "导入本机千问客户端登录态即可用；模型目录动态、聊天带签名、流式按增量返回。"
+  }
+}
