@@ -2,8 +2,8 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import * as entry from "../index.mjs"
 import { PROVIDER } from "../src/constants.mjs"
-import { parseCredential } from "../src/cookie.mjs"
-import { syntheticAuth, registerPayload, sseResponse, chatRequest } from "./helpers.mjs"
+import { parseCredential, successAuth } from "../src/cookie.mjs"
+import { SYNTHETIC_COOKIE, syntheticAuth, registerPayload, sseResponse, chatRequest } from "./helpers.mjs"
 
 const { QwenAppAuthPlugin } = entry
 const STATIC_MODEL_IDS = ["Qwen", "qwen3.7-max", "qwen3.8-flash", "qwen3.8-max", "qwen4-max"]
@@ -114,6 +114,84 @@ test("auth.refresh 返回合并字段而不是替换账号", async () => {
   assert.equal(await plugin.auth.refresh({}), undefined)
 })
 
+test("旧 API 凭据首次 usage 自动补全 accountId 并写回，已有自定义名保持不动", async (t) => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    success: true, httpCode: 200,
+    data: {
+      scopes: [
+        { scope: "5H", usedPercent: 1, freqBalance: 1, freqTotal: 540, refreshAt: 1798310232000 },
+        { scope: "WEEKLY", usedPercent: 1, freqBalance: 1, freqTotal: 1200, refreshAt: 1798897032000 },
+      ],
+      creditsRemain: true, totalBalance: 937, creditsDetail: [],
+    },
+  }), { status: 200, headers: { "content-type": "application/json" } })
+  t.after(() => { globalThis.fetch = original })
+
+  const full = successAuth({
+    cookie: SYNTHETIC_COOKIE,
+    native: {
+      serviceTicket: "synthetic-service-ticket",
+      kpsWg: "synthetic-kps-wg",
+      uId: "1000000000000000001",
+      nickname: "",
+      uidWsg: "synthetic-uid-wsg",
+      utdid: "synthetic-utdid-000000000001",
+      securityMobile: "19900000001",
+      ucParams: {},
+    },
+  })
+  const legacy = { ...full, type: "api" }
+  delete legacy.accountId
+  delete legacy.uid
+  let stored = legacy
+  const saved = []
+  const plugin = await QwenAppAuthPlugin({
+    client: { auth: { set: async (opts) => { saved.push(opts); stored = opts.body } } },
+  })
+
+  const first = await plugin.auth.usage(async () => stored)
+  assert.equal(first.error, undefined)
+  assert.equal(first.windows.length, 3)
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].path.id, PROVIDER)
+  assert.equal(saved[0].body.accountId, "199****0001")
+  assert.equal(saved[0].body.type, "api")
+  assert.equal(saved[0].body.key, legacy.key)
+  assert.equal(stored.accountId, "199****0001")
+
+  const second = await plugin.auth.usage(async () => stored)
+  assert.equal(second.windows.length, 3)
+  assert.equal(saved.length, 1, "已有 accountId 后不重复写回")
+
+  const named = { ...full, accountId: "我的千问主号" }
+  let writes = 0
+  const custom = await QwenAppAuthPlugin({
+    client: { auth: { set: async () => { writes += 1 } } },
+  })
+  const customUsage = await custom.auth.usage(async () => named)
+  assert.equal(customUsage.windows.length, 3)
+  assert.equal(writes, 0, "不覆盖宿主已设置的自定义名称")
+})
+
+test("旧 API 凭据首次读取模型目录也会补全 accountId", async (t) => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => { throw new TypeError("synthetic offline") }
+  t.after(() => { globalThis.fetch = original })
+  const auth = { ...syntheticAuth("synthetic-legacy"), type: "api", uid: "1000000000000000001" }
+  delete auth.accountId
+  let stored = auth
+  const saved = []
+  const plugin = await QwenAppAuthPlugin({
+    client: { auth: { set: async (opts) => { saved.push(opts); stored = opts.body } } },
+  })
+  const models = await plugin.provider.models({}, { auth: stored })
+  assert.ok(models.Qwen)
+  assert.equal(saved.length, 1)
+  assert.match(saved[0].body.accountId, /^千问用户-[0-9a-f]{4}$/)
+  assert.equal(stored.accountId, saved[0].body.accountId)
+})
+
 test("loader.fetch 每次重新 getAuth，请求只使用当次账号", async (t) => {
   const original = globalThis.fetch
   const first = syntheticAuth("first")
@@ -146,4 +224,3 @@ test("loader.fetch 每次重新 getAuth，请求只使用当次账号", async (t
   assert.deepEqual(chatCookies, [parseCredential(second.key).cookie, parseCredential(third.key).cookie])
   assert.notEqual(chatCookies[0], chatCookies[1])
 })
-

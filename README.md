@@ -90,7 +90,7 @@ curl.exe http://127.0.0.1:3425/v1/models \
 - register 派生 token 缓存按账号指纹隔离，使用原子替换与最小文件权限。
 - **账号显示名**：优先显示脱敏手机号（如 `199****0001`），其次非手机号昵称，最后 `千问用户-<uid 后四位>`；完整手机号、Cookie、ticket、token 绝不进入 accountId、metadata、日志或错误正文。
 - **账号隔离**：缓存文件、会话映射与 token 池一律以完整登录 Cookie 指纹为键。即使两个账号带有相同 uid，也不会共用缓存或会话；同一账号重复登录只多留一份独立缓存，不会串号。
-- 已有旧的 Windows 导入账号若显示成 `API key …`，说明该记录没有 accountId；重新执行一次 `magpie plugin login qwenapp 2` 就会补上脱敏手机号显示名。
+- 已有旧的 Windows/API 导入账号若缺少 `accountId`，首次读取额度或模型目录时会自动从原生账号信息补全并写回，显示名同步为脱敏手机号或可读名称；宿主已设置的自定义名称保持不变。
 - 不修改 `~/.config/magpie/settings.json`，不把 magpie 全局 `proxy` 指向临时代理。
 - 本地测试使用合成凭据；真实验证脚本必须显式设置 `QIANWEN_LIVE=1`，默认不访问账号或网络。
 

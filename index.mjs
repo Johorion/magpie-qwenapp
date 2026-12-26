@@ -7,9 +7,31 @@ import { sanitizeText } from "./src/errors.mjs"
 import { ICON } from "./src/icon.mjs"
 import { createSmsLoginMethod } from "./src/sms-login.mjs"
 
-export async function QwenAppAuthPlugin() {
+export async function QwenAppAuthPlugin({ client } = {}) {
   const runtime = createQwenRuntime()
   const smsLogin = createSmsLoginMethod()
+  const pendingNameSync = new Map()
+
+  async function syncAccountName(auth) {
+    if (!auth?.key) return auth
+    let updated
+    try { updated = refreshAuth(auth) } catch { return auth }
+    if (!updated?.accountId || updated.accountId === auth.accountId) return auth
+    const setAuth = client?.auth?.set
+    if (typeof setAuth !== "function") return updated
+    const syncKey = String(auth.key)
+    let pending = pendingNameSync.get(syncKey)
+    if (!pending) {
+      pending = Promise.resolve()
+        .then(() => setAuth({ path: { id: PROVIDER }, body: updated }))
+        .catch(() => {})
+        .finally(() => pendingNameSync.delete(syncKey))
+      pendingNameSync.set(syncKey, pending)
+    }
+    await pending
+    return updated
+  }
+
   return {
     config(cfg) {
       cfg.provider ??= {}
@@ -75,7 +97,8 @@ export async function QwenAppAuthPlugin() {
       },
 
       async usage(getAuth) {
-        return runtime.usage(await getAuth())
+        const auth = await getAuth()
+        return runtime.usage(await syncAccountName(auth))
       },
 
       async checkin() {
@@ -86,7 +109,7 @@ export async function QwenAppAuthPlugin() {
     provider: {
       id: PROVIDER,
       async models(provider, { auth } = {}) {
-        return runtime.models(auth)
+        return runtime.models(await syncAccountName(auth))
       },
     },
 
