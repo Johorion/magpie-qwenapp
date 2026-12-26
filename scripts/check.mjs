@@ -20,6 +20,7 @@ import { parseSse, foldOpenAI } from "../src/openai-sse.mjs"
 import { CHAT_URL, OFFICIAL_UA, PROVIDER, QUERY_PARAM_KEYS } from "../src/constants.mjs"
 import { createSmsLoginMethod } from "../src/sms-login.mjs"
 import { MemoryCookieJar, buildNativeCredential, loginPayloadError, officialLoginSuccess, parseLoginPage } from "../src/sms-protocol.mjs"
+import { parseCreditsUsage } from "../src/usage.mjs"
 
 const ROOT = path.resolve(process.argv[2] || ".")
 const checks = []
@@ -52,14 +53,14 @@ function walk(directory) {
 
 section("静态契约")
 const pkg = json("package.json")
-assert.equal(pkg.name, "magpie-qwenapp")
-assert.equal(pkg.version, "0.2.0-beta.3")
-assert.match(pkg.description, /SMS Beta/i)
+assert.equal(pkg.name, "@johorion/magpie-qwenapp")
+assert.equal(pkg.version, "0.2.0-beta.4")
+assert.match(pkg.description, /Beta/i)
 assert.equal(pkg.type, "module")
 assert.equal(pkg.license, "MIT")
 assert.equal(pkg.main, "./index.mjs")
 assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0)
-for (const required of ["README.md", "HANDOFF.md", "official", "icon-official.png"]) assert.ok(pkg.files.includes(required), `package.files 缺少 ${required}`)
+for (const required of ["README.md", "CHANGELOG.md", "official", "icon-official.png"]) assert.ok(pkg.files.includes(required), `package.files 缺少 ${required}`)
 assert.ok(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0)
 assert.ok(pkg.keywords.includes("magpie") && pkg.keywords.includes("opencode") && pkg.keywords.includes("provider"))
 pass("包身份、ESM、MIT、零运行时依赖")
@@ -136,10 +137,20 @@ assert.equal(typeof loaded.fetch, "function")
 await hooks["chat.headers"]({ model: { providerID: PROVIDER }, sessionID: "session" }, { headers: {} })
 const usage = await hooks.auth.usage(async () => null)
 assert.deepEqual(usage.windows, [])
-const knownAccountUsage = await hooks.auth.usage(async () => successAuth("tongyi_sso_ticket=usage-ticket; tongyi_sso_ticket_hash=usage-hash; XSRF-TOKEN=usage-xsrf"))
-assert.deepEqual(knownAccountUsage.windows, [])
-assert.match(knownAccountUsage.error, /额度未知/)
-assert.ok(!JSON.stringify(knownAccountUsage).includes('"used":0'))
+const knownAccountUsage = parseCreditsUsage({ success: true, httpCode: 200, data: {
+  scopes: [
+    { scope: "WEEKLY", usedPercent: 1, freqBalance: 1, freqTotal: 1200, refreshAt: 1893456000000 },
+    { scope: "5H", usedPercent: 1, freqBalance: 1, freqTotal: 540, refreshAt: 1798310232000 },
+  ],
+  creditsRemain: true, totalBalance: 937,
+  creditsDetail: [{ entitlementCode: "free_credits", displayName: "体验积分", balance: 937, total: 2000, expireAt: 1798732799000 }],
+} })
+assert.equal(knownAccountUsage.windows.filter((window) => !window.aside).length, 2)
+assert.equal(knownAccountUsage.windows[0].used, 1)
+assert.equal(knownAccountUsage.windows[1].used, 1)
+assert.equal(knownAccountUsage.windows[2].balance, 937)
+assert.equal(knownAccountUsage.error, undefined)
+assert.ok(knownAccountUsage.windows.every((window) => window.aside || typeof window.used === "number"))
 const checkin = await hooks.auth.checkin()
 assert.equal(checkin.outcome, "inactive")
 

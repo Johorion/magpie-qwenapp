@@ -6,6 +6,7 @@ import {
   REGISTER_URL,
   MODEL_PANEL_URL,
   MODEL_LIST_URL,
+  CREDITS_URL,
 } from "./constants.mjs"
 import { authCredentialOf, authIdentity, authKeyOf, parseCookie } from "./cookie.mjs"
 import { securityCacheFile, readCache, writeCache, withCacheLock } from "./cache.mjs"
@@ -39,6 +40,7 @@ import { readSseEvents, foldOpenAI } from "./openai-sse.mjs"
 import { assertNotQuotaNotice } from "./quota-notice.mjs"
 import { withIdleTimeout } from "./stream.mjs"
 import { staticModels, panelRows, fallbackRows, buildModels, normalizePanelOrder } from "./models.mjs"
+import { parseCreditsUsage } from "./usage.mjs"
 
 const AUTH_FAILURE = /(?:^|[^a-z])(?:not_logged_in|login\s*(?:failed|required|expired)|session\s*(?:expired|invalid)|invalid\s*(?:ticket|cookie)|ticket\s*(?:expired|invalid)|cookie\s*(?:expired|invalid)|登录已失效|登录过期|未登录|凭据失效|票据失效)(?:$|[^a-z])/i
 const MODEL_FAILURE = /model|模型|reasoning|unsupported model|model.*(?:not|unavailable|forbidden|permission)/i
@@ -816,10 +818,28 @@ export function createQwenRuntime({
 
   async function usage(auth) {
     if (!auth?.key) return { error: "未登录千问", windows: [] }
-    try { authKeyOf(auth) } catch (error) { return { error: sanitizeText(error.message), windows: [] } }
-    return {
-      error: "额度未知：千问没有提供可核实的账户额度读数",
-      windows: [],
+    let account
+    try {
+      account = accountFor(auth)
+    } catch (error) {
+      return { error: sanitizeText(error?.message || "千问凭据无效"), windows: [] }
+    }
+    try {
+      const payload = await requestJson(account, CREDITS_URL, {
+        method: "GET",
+        headers: {
+          cookie: account.key,
+          origin: ORIGIN,
+          referer: `${ORIGIN}/`,
+        },
+      }, "credits")
+      return parseCreditsUsage(payload)
+    } catch (error) {
+      return {
+        error: `额度读取失败：${sanitizeText(error?.message || "千问额度请求失败", secretsOf(account))}`,
+        windows: [],
+        ...(error?.signIn ? { signIn: error.signIn } : {}),
+      }
     }
   }
 

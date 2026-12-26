@@ -1,7 +1,7 @@
 {
   "name": "@johorion/magpie-qwenapp",
-  "version": "0.2.0-beta.3",
-  "description": "千问（QwenApp）在 Magpie 里的供应商：手机短信登录（Beta），或从 Windows 本机导入登录态；请求带签名，模型目录动态拉取，流式是真正的增量 SSE。",
+  "version": "0.2.0-beta.4",
+  "description": "千问（QwenApp）在 Magpie 里的供应商：手机短信登录（Beta），或从 Windows 本机导入登录态；请求带签名，模型目录动态拉取，流式是真正的增量 SSE，并读取真实额度与积分余量。",
   "type": "module",
   "main": "./index.mjs",
   "exports": "./index.mjs",
@@ -16,12 +16,9 @@
     "icon-official.png",
     "official",
     "README.md",
-    "HANDOFF.md",
+    "CHANGELOG.md",
     "LICENSE",
-    "NOTICE.md",
-    "AGENTS.md",
-    "CHECKLIST.md",
-    "ERROR-CODES.md"
+    "NOTICE.md"
   ],
   "keywords": [
     "magpie",

@@ -111,11 +111,11 @@ test("O-02b 未知 live 模型不自动获得工具能力", async (t) => {
   assert.equal(models["qwen-unknown-synthetic"].capabilities.toolcall, false)
 })
 
-test("O-03 未知 usage 不上报数值 used:0，只接受 error/empty 或 textOnly", async (t) => {
+test("O-03 usage 读取失败不上报数值 used:0，返回 error/empty", async (t) => {
   const runtime = runtimeFor(t, async () => { throw new Error("usage must not require network") })
   const usage = await runtime.usage(syntheticAuth())
   assert.doesNotMatch(JSON.stringify(usage), /"used"\s*:\s*0/)
-  const errorEmpty = typeof usage.error === "string" && usage.error.length > 0 && Array.isArray(usage.windows) && usage.windows.length === 0
-  const textOnly = Array.isArray(usage.windows) && usage.windows.length > 0 && usage.windows.every((window) => window.textOnly === true && !Object.hasOwn(window, "used"))
-  assert.ok(errorEmpty || textOnly, JSON.stringify(usage))
+  assert.equal(typeof usage.error, "string")
+  assert.ok(usage.error.length > 0)
+  assert.deepEqual(usage.windows, [])
 })
