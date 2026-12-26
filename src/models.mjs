@@ -51,8 +51,16 @@ export function panelRows(payload) {
   const rows = payload?.data?.models
   if (!Array.isArray(rows)) throw new TypeError("模型面板响应缺少 data.models 数组")
   return rows
-    .filter((row) => row && row.show !== false)
-    .map((row) => ({ ...row, id: row.model || row.id, name: row.name || row.model || row.id }))
+    .filter((row) => row && typeof row === "object" && !Array.isArray(row))
+    .map((row) => {
+      const id = row.model || row.id
+      const name = row.name || id
+      return {
+        ...row,
+        id,
+        name: row.show === false ? `${name}（隐藏）` : name,
+      }
+    })
 }
 
 export function fallbackRows(payload) {

@@ -54,7 +54,7 @@ function walk(directory) {
 section("静态契约")
 const pkg = json("package.json")
 assert.equal(pkg.name, "@johorion/magpie-qwenapp")
-assert.equal(pkg.version, "0.2.0-beta.5")
+assert.equal(pkg.version, "0.2.0-beta.6")
 assert.match(pkg.description, /Beta/i)
 assert.equal(pkg.type, "module")
 assert.equal(pkg.license, "MIT")

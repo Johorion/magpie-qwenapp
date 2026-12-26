@@ -38,3 +38,34 @@ test("没有 reasoningEffortList 时不产生 variants", async () => {
   assert.equal(entry.variants, undefined)
   assert.equal(entry.capabilities.reasoning, false)
 })
+
+test("模型面板保留 show:false 的隐藏模型，并标注隐藏名称", async () => {
+  const { panelRows, buildModels } = await import("../src/models.mjs")
+  const rows = panelRows({ data: { models: [
+    { model: "qwen3.8-flash", name: "Qwen3.8-Flash", show: true, defaultModel: true },
+    {
+      model: "mobile-office-assis-flash-l20d",
+      name: "Qwen3.8-Flash",
+      show: false,
+      deepThinking: true,
+      contextWindow: 1000000,
+      maxTokens: 128000,
+      reasoningEffortList: [
+        { value: "low", label: "低" },
+        { value: "medium", label: "中" },
+        { value: "xhigh", label: "高" },
+      ],
+    },
+    null,
+    "not-a-model-row",
+  ] } })
+  assert.equal(rows.length, 2)
+  const hidden = rows.find((row) => row.id === "mobile-office-assis-flash-l20d")
+  assert.equal(hidden.name, "Qwen3.8-Flash（隐藏）")
+  const models = buildModels(rows)
+  assert.equal(models["qwen3.8-flash"].name, "Qwen3.8-Flash")
+  assert.equal(models["mobile-office-assis-flash-l20d"].name, "Qwen3.8-Flash（隐藏）")
+  assert.equal(models["mobile-office-assis-flash-l20d"].limit.context, 1000000)
+  assert.equal(models["mobile-office-assis-flash-l20d"].limit.output, 128000)
+  assert.deepEqual(Object.keys(models["mobile-office-assis-flash-l20d"].variants), ["low", "medium", "xhigh"])
+})
